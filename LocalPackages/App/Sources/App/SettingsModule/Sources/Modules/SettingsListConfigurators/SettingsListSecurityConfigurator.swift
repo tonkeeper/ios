@@ -26,6 +26,7 @@ final class SettingsListSecurityConfigurator: SettingsListConfigurator {
     private let securityStore: SecurityStore
     private let mnemonicsAccess: MnemonicAccess
     private let biometryProvider: BiometryProvider
+    private let biometryActionGuard = SecuritySettingsActionGuard()
     private var willEnterForegroundObserver: NSObjectProtocol?
 
     // MARK: - Init
@@ -133,7 +134,15 @@ final class SettingsListSecurityConfigurator: SettingsListConfigurator {
                 self.didRequireBiometryPermission?()
                 return
             }
+            guard let release = self.biometryActionGuard.acquire() else {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.didUpdateState?(self.createState())
+                }
+                return
+            }
             Task {
+                defer { release() }
                 do {
                     if isOn {
                         guard let passcode = await self.didRequirePasscode?() else {
